@@ -1,0 +1,29 @@
+
+# Node modules
+/node_modules
+
+# Compilation output
+/dist
+/artifacts
+/cache
+/types
+
+# Hardhat deployment records (local development)
+/ignition/deployments/
+
+# pnpm deploy output
+/bundle
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Hardhat coverage reports
+/coverage
+
+# Gas snapshot files
+/.gas-snapshot
+
+# Snapshot cheatcodes output
+/snapshots
