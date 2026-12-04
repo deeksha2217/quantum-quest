@@ -24,10 +24,14 @@ fraud_contract = None
 if BLOCKCHAIN_ENABLED:
     if not all([BLOCKCHAIN_RPC_URL, CONTRACT_ADDRESS, PRIVATE_KEY]):
         raise RuntimeError(
-            "Blockchain is enabled but configuration is incomplete."
+            "Blockchain configuration is incomplete."
         )
 
-    web3 = Web3(Web3.HTTPProvider(BLOCKCHAIN_RPC_URL))
+    web3 = Web3(Web3.HTTPProvider(
+        BLOCKCHAIN_RPC_URL,
+        request_kwargs={"timeout": 30}
+    ))
+
     account = web3.eth.account.from_key(PRIVATE_KEY)
 
     ABI_PATH = Path(__file__).parent / "fraud_registry_abi.json"
@@ -45,30 +49,62 @@ def is_blockchain_connected():
     if not BLOCKCHAIN_ENABLED or web3 is None:
         return False
 
-    return web3.is_connected()
+    try:
+        return web3.is_connected()
+    except Exception:
+        return False
 
 
 def record_scan(scanned_input, scan_type, verdict, risk_score):
 
     if not BLOCKCHAIN_ENABLED:
-        raise RuntimeError("Blockchain recording is currently disabled.")
+        raise RuntimeError("Blockchain recording is disabled.")
 
     if not web3.is_connected():
-        raise ConnectionError("Ethereum blockchain is unavailable.")
+        raise ConnectionError("Sepolia RPC connection failed.")
+
+    if web3.eth.chain_id != 11155111:
+        raise RuntimeError("Connected network is not Ethereum Sepolia.")
+
+    owner = fraud_contract.functions.owner().call()
+
+    if owner.lower() != account.address.lower():
+        raise PermissionError(
+            "Configured wallet is not the smart contract owner."
+        )
 
     input_hash = Web3.keccak(text=scanned_input)
 
-    transaction = fraud_contract.functions.recordScan(
+    function_call = fraud_contract.functions.recordScan(
         input_hash,
         scan_type,
         verdict,
         int(risk_score)
-    ).build_transaction({
+    )
+
+    nonce = web3.eth.get_transaction_count(
+        account.address,
+        "pending"
+    )
+
+    base_gas_price = web3.eth.gas_price
+    gas_price = max(
+        base_gas_price,
+        web3.to_wei(1, "gwei")
+    )
+
+    estimated_gas = function_call.estimate_gas({
+        "from": account.address
+    })
+
+    gas_limit = int(estimated_gas * 1.3)
+
+    transaction = function_call.build_transaction({
         "from": account.address,
-        "nonce": web3.eth.get_transaction_count(account.address),
-        "gas": 300000,
-        "gasPrice": web3.eth.gas_price,
-        "chainId": web3.eth.chain_id
+        "nonce": nonce,
+        "gas": gas_limit,
+        "gasPrice": gas_price,
+        "chainId": 11155111
     })
 
     signed_transaction = account.sign_transaction(transaction)
@@ -77,7 +113,15 @@ def record_scan(scanned_input, scan_type, verdict, risk_score):
         signed_transaction.raw_transaction
     )
 
-    receipt = web3.eth.wait_for_transaction_receipt(tx_hash)
+    receipt = web3.eth.wait_for_transaction_receipt(
+        tx_hash,
+        timeout=120
+    )
+
+    if receipt.status != 1:
+        raise RuntimeError(
+            f"Blockchain transaction failed: {tx_hash.hex()}"
+        )
 
     return {
         "transaction_hash": tx_hash.hex(),
