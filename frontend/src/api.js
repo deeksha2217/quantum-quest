@@ -1,8 +1,8 @@
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+  (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '')
 
-const REQUEST_TIMEOUT = 4000
+const REQUEST_TIMEOUT = 60000
 
 async function apiRequest(endpoint, options = {}) {
   const controller = new AbortController()
@@ -53,8 +53,6 @@ function post(endpoint, data) {
   })
 }
 
-// Detection APIs
-
 export function checkURL(url) {
   return post('/check/url', { url })
 }
@@ -81,13 +79,9 @@ export function checkPayment({
   })
 }
 
-// QR Scanner API
-
 export function checkQR(qr_data) {
   return post('/check/qr', { qr_data })
 }
-
-// Feedback API
 
 export function submitFeedback({
   scanned_input,
@@ -103,8 +97,6 @@ export function submitFeedback({
   })
 }
 
-// Dashboard APIs
-
 export function getHistory() {
   return apiRequest('/history')
 }
@@ -116,8 +108,6 @@ export function getStats() {
 export function getMetrics() {
   return apiRequest('/metrics')
 }
-
-// Blockchain APIs
 
 export function getBlockchainStatus() {
   return apiRequest('/blockchain/status')
