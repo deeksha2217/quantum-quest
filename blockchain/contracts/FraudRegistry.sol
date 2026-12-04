@@ -4,6 +4,8 @@ pragma solidity ^0.8.28;
 
 contract FraudRegistry {
 
+    address public owner;
+
     uint256 public scanCount;
 
     struct ScanRecord {
@@ -25,12 +27,21 @@ contract FraudRegistry {
         uint256 timestamp
     );
 
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Not authorized");
+        _;
+    }
+
+    constructor() {
+        owner = msg.sender;
+    }
+
     function recordScan(
         bytes32 _inputHash,
         string memory _scanType,
         string memory _verdict,
         uint8 _riskScore
-    ) public {
+    ) public onlyOwner {
         require(_riskScore <= 100, "Invalid risk score");
 
         scanCount++;
